@@ -1826,20 +1826,21 @@ function rememberBoards() {
     values[pid] = {};
     for (const [fid, set] of Object.entries(ghState.fieldSel[pid] || {})) if (set.size) values[pid][fid] = [...set][0];
   }
-  try {
-    localStorage.setItem(boardKey(repo), JSON.stringify({ boards: [...ghState.boards], values }));
-  } catch {
-    /* storage off: nothing to remember */
-  }
+  // Kept on the server: storage inside the overlay frame is separate for every site.
+  ghState.savedBoards = { boards: [...ghState.boards], values };
+  fetch('/api/github/boards', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ repo, ...ghState.savedBoards }) }).catch(() => {});
 }
 
 /** Last boards and values used with this repository, kept only where they still exist. */
 function restoreBoards(repo) {
-  let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(boardKey(repo)) || 'null');
-  } catch {
-    saved = null;
+  let saved = ghState.savedBoards;
+  if (!saved) {
+    // Remembered by an older version in this browser only.
+    try {
+      saved = JSON.parse(localStorage.getItem(boardKey(repo)) || 'null');
+    } catch {
+      saved = null;
+    }
   }
   if (!saved) {
     // First time with this repo: show boards made for bug details right away (linked to the
@@ -1934,6 +1935,7 @@ function renderBoards() {
 }
 
 async function loadProjects(repo) {
+  ghState.savedBoards = null;
   ghState.projects = [];
   ghState.projectsError = null;
   ghState.boards.clear();
@@ -1947,6 +1949,7 @@ async function loadProjects(repo) {
     if (!ghState.repo.has(repo)) return;
     ghState.projects = res.projects || [];
     ghState.projectsError = res.error || null;
+    ghState.savedBoards = res.saved || null;
   } catch (err) {
     if (!ghState.repo.has(repo)) return;
     ghState.projectsError = err.message;
@@ -2111,6 +2114,14 @@ async function openGitHub({ inline = false } = {}) {
   try {
     // Unsaved edits in the Report tab go into the issue too.
     const draft = await ghJson(`/api/recordings/${encodeURIComponent(id)}/github/draft`);
+    // The draft waits for the public link; the page may have loaded before it existed.
+    await refreshLinks();
+    if (!driveMode && !rec.shareUrl) {
+      const msg = "Google Drive isn't connected, so links only open on this computer. Reconnect it in BugSnap Settings.";
+      // In the create dialog its own alert sits above the footer, always in view.
+      if (inline) crError(msg);
+      else ghError(msg);
+    }
     // Unsaved Report tab edits first, then a saved report, else the template filled from the recording
     // (preconditions, steps, attachments), so the issue is useful before anything is written.
     if (reportDirty) fillGhFromMarkdown($('report').value, draft.title);
@@ -2155,6 +2166,19 @@ async function openGitHub({ inline = false } = {}) {
   }
 }
 
+/** Pick up the public link and Drive images reserved since the page loaded (never the local link in an issue). */
+async function refreshLinks() {
+  if (driveMode || (rec.shareUrl && (!rec.frames?.length || (rec.frameShots || []).every((f) => f.fileId)))) return;
+  const fresh = await fetch(`/api/recordings/${encodeURIComponent(id)}?events=0`, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null);
+  if (!fresh) return;
+  rec.shareUrl = fresh.shareUrl;
+  rec.drive = fresh.drive;
+  rec.driveConnected = fresh.driveConnected;
+  if (fresh.frameShots) rec.frameShots = fresh.frameShots;
+}
+
 function closeGitHub() {
   if (crOpen()) return closeCreate();
   const back = $('gh');
@@ -2196,7 +2220,10 @@ if (!driveMode) {
       selected: ghState.repo,
       onChange: () => {
         renderRepoPick();
-        loadRepoMeta([...ghState.repo][0]);
+        const repo = [...ghState.repo][0];
+        loadRepoMeta(repo);
+        // Picked = last used: selected next time and listed first.
+        if (repo) fetch('/api/github', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ defaultRepo: repo }) }).catch(() => {});
       },
     });
   });
