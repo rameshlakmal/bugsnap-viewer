@@ -221,6 +221,30 @@ details > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); mar
 .report-head strong { font-size: 13px; color: var(--muted); font-weight: 600; }
 #writeAi.busy .icon { animation: spin 1.2s linear infinite; }
 #report[readonly] { background: var(--surface); }
+#report[hidden], #reportView[hidden] { display: none; }
+
+/* Report preview: the Markdown drawn as a document */
+.md { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; border-radius: var(--r-field); border: 1px solid var(--border); background: var(--surface); font: 400 14px/1.6 var(--font); color: var(--text); overflow-wrap: anywhere; scrollbar-width: thin; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h1 { font-size: 19px; line-height: 1.3; margin: 0 0 12px; }
+.md h2 { font-size: 15.5px; margin: 20px 0 6px; }
+.md h3, .md h4, .md h5, .md h6 { font-size: 14px; margin: 16px 0 4px; }
+.md p { margin: 0 0 10px; }
+.md ul, .md ol { margin: 0 0 10px; padding-left: 22px; }
+.md li { margin: 2px 0; }
+.md li > ul, .md li > ol { margin: 2px 0 0; }
+.md a { color: var(--text); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-strong); }
+.md a:hover { text-decoration-color: currentColor; }
+.md code { font: 400 12.5px/1.5 var(--mono); padding: 1px 5px; border-radius: 5px; background: var(--surface-2); }
+.md pre { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--border); overflow: auto; }
+.md pre code { padding: 0; background: none; white-space: pre; }
+.md blockquote { margin: 0 0 10px; padding: 2px 0 2px 12px; border-left: 3px solid var(--border-strong); color: var(--muted); }
+.md hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+.md img { display: block; max-width: 100%; height: auto; margin: 6px 0; border-radius: 10px; border: 1px solid var(--border); }
+.md table { border-collapse: collapse; margin: 0 0 10px; font-size: 13px; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; }
+.md em { color: var(--muted); }
 .report:not([hidden]) { display: flex; }
 .hint { margin: 0; font-size: 13px; color: var(--muted); }
 textarea {

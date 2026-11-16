@@ -318,9 +318,147 @@ function render() {
 
 let reportDirty = false;
 
+// ---- Report: Preview (formatted) or Markdown (the text, editable here)
+
+const REPORT_MODE_KEY = 'bugsnap.reportMode';
+let reportMode = 'preview';
+try {
+  reportMode = localStorage.getItem(REPORT_MODE_KEY) === 'markdown' ? 'markdown' : 'preview';
+} catch {
+  /* storage off: start with the preview */
+}
+
+function setReportMode(mode, remember) {
+  reportMode = mode;
+  document.querySelectorAll('#reportMode [data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  $('report').hidden = mode !== 'markdown';
+  $('reportView').hidden = mode === 'markdown';
+  if (mode === 'preview') $('reportView').innerHTML = renderMarkdown($('report').value);
+  if (remember) {
+    try {
+      localStorage.setItem(REPORT_MODE_KEY, mode);
+    } catch {
+      /* not remembered */
+    }
+  }
+}
+document.querySelectorAll('#reportMode [data-mode]').forEach((b) => b.addEventListener('click', () => setReportMode(b.dataset.mode, true)));
+
+/**
+ * Small Markdown renderer for reports: headings, paragraphs, lists (nested), code, quotes,
+ * rules, tables, links and images. Everything is escaped first, so a report can't add HTML;
+ * links and images must be http(s).
+ */
+function renderMarkdown(src) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const safeUrl = (u) => (/^https?:\/\//i.test(u) ? u : null);
+  const inline = (text) => {
+    // Code spans and links are set aside first so their text is not formatted again.
+    const keep = [];
+    const put = (html) => `\u0000${keep.push(html) - 1}\u0000`;
+    let s = esc(text).replace(/`([^`]+)`/g, (_, c) => put(`<code>${c}</code>`));
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, url) => {
+      const u = safeUrl(url.replace(/&amp;/g, '&'));
+      return u ? put(`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${alt}" loading="lazy"></a>`) : m;
+    });
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (m, label, url) => {
+      const u = safeUrl(url.replace(/&amp;/g, '&'));
+      return u ? put(`<a href="${esc(u)}" target="_blank" rel="noopener">${label}</a>`) : m;
+    });
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, pre, url) => pre + put(`<a href="${url}" target="_blank" rel="noopener">${url}</a>`));
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^\w*])\*([^*\s][^*]*)\*(?!\w)/g, '$1<em>$2</em>').replace(/(^|[^\w])_([^_\s][^_]*)_(?!\w)/g, '$1<em>$2</em>');
+    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    // Twice: a link's label can hold a code span.
+    for (let n = 0; n < 2; n++) s = s.replace(/\u0000(\d+)\u0000/g, (_, k) => keep[k]);
+    return s;
+  };
+
+  const lines = String(src || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+  const LIST = /^\s*([-*+]|\d+[.)])\s+/;
+  const RULE = /^\s*([-*_])(\s*\1){2,}\s*$/;
+  const ROW = /^\s*\|.*\|\s*$/;
+  const isList = (l) => LIST.test(l) && !RULE.test(l);
+  const isBlockStart = (l) => /^\s*(#{1,6}\s|```|>)/.test(l) || RULE.test(l) || isList(l) || ROW.test(l);
+
+  function list(baseIndent) {
+    const ordered = /^\s*\d+[.)]/.test(lines[i]);
+    const items = [];
+    while (i < lines.length && isList(lines[i])) {
+      const indent = lines[i].match(/^\s*/)[0].length;
+      if (indent < baseIndent) break;
+      if (indent > baseIndent && items.length) {
+        items[items.length - 1] += list(indent);
+        continue;
+      }
+      let text = lines[i].replace(LIST, '');
+      i++;
+      // Indented lines that continue the item.
+      while (i < lines.length && lines[i].trim() && !isList(lines[i]) && /^\s+/.test(lines[i])) text += ' ' + lines[i++].trim();
+      const task = /^\[( |x)\]\s+/i.exec(text);
+      items.push(task ? `${task[1].trim() ? '☑' : '☐'} ${inline(text.slice(task[0].length))}` : inline(text));
+    }
+    const tag = ordered ? 'ol' : 'ul';
+    return `<${tag}>${items.map((x) => `<li>${x}</li>`).join('')}</${tag}>`;
+  }
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+    if (/^\s*```/.test(line)) {
+      const code = [];
+      i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) code.push(lines[i++]);
+      i++;
+      out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+      continue;
+    }
+    const hd = /^\s*(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (hd) {
+      out.push(`<h${hd[1].length}>${inline(hd[2])}</h${hd[1].length}>`);
+      i++;
+      continue;
+    }
+    if (RULE.test(line)) {
+      out.push('<hr>');
+      i++;
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      const q = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ''));
+      out.push(`<blockquote>${renderMarkdown(q.join('\n'))}</blockquote>`);
+      continue;
+    }
+    if (isList(line)) {
+      out.push(list(line.match(/^\s*/)[0].length));
+      continue;
+    }
+    if (ROW.test(line) && /^\s*\|?[\s:-]+(\|[\s:-]+)+\|?\s*$/.test(lines[i + 1] || '')) {
+      const cells = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((c) => inline(c.trim()));
+      const head = cells(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && ROW.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push(`<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      continue;
+    }
+    const para = [];
+    while (i < lines.length && lines[i].trim() && !(para.length && isBlockStart(lines[i]))) para.push(lines[i++].trim());
+    out.push(`<p>${para.map(inline).join('<br>')}</p>`);
+  }
+  return out.join('');
+}
+
 function renderReport() {
   const saved = rec.report?.markdown;
   if (!reportDirty) $('report').value = saved || buildReport();
+  setReportMode(reportMode);
   $('reportLabel').textContent = saved
     ? `${rec.report.model ? 'Written by Claude' : 'Saved report'}${rec.report.editedAt ? ' · edited' : ''}`
     : 'Draft from the recording';

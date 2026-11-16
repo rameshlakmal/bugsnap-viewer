@@ -173,10 +173,15 @@
           <div class="report-head">
             <strong id="reportLabel">Draft</strong>
             <span class="spacer"></span>
+            <div class="segmented sm" id="reportMode" role="group" aria-label="Show the report as">
+              <button type="button" data-mode="preview" class="on" data-tip="Formatted">Preview</button>
+              <button type="button" data-mode="markdown" data-tip="Markdown text (edit here)">Markdown</button>
+            </div>
             <button class="btn ghost sm" id="saveReport" data-local-only hidden><span class="icon" data-icon="floppy-disk"></span><span>Save</span></button>
             <button class="btn sm" id="copyReport"><span class="icon" data-icon="copy"></span><span>Copy</span></button>
           </div>
-          <textarea id="report" spellcheck="true" aria-label="Bug report"></textarea>
+          <textarea id="report" spellcheck="true" aria-label="Bug report" hidden></textarea>
+          <div class="md" id="reportView" aria-label="Bug report"></div>
         </div>
       </aside>
     </main>
