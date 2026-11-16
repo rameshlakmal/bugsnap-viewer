@@ -1245,12 +1245,6 @@ function buildReport() {
   else if (failed[0]) problem = `${failed[0].method} ${pathOf(failed[0].url).split('?')[0]} returns ${failed[0].status || 'a network error'}`;
   const title = `${pageName} - ${problem}`;
   const link = shareLink();
-  const at = (e) => `${link}${link.includes('?') ? '&' : '?'}t=${Math.floor(offsetOf(e))}`;
-
-  const evidence = [
-    ...errors.slice(0, 5).map((e) => `- Console error at ${fmt(offsetOf(e))}: \`${e.message.split('\n')[0].slice(0, 200)}\` (${at(e)})`),
-    ...failed.slice(0, 5).map((e) => `- \`${e.method} ${shortUrl(e.url)}\` returned ${e.status || 'a network error'} at ${fmt(offsetOf(e))} (${at(e)})`),
-  ];
   const size = (o) => (o && o.width ? `${o.width}x${o.height}` : 'unknown');
 
   return [
@@ -1266,11 +1260,10 @@ function buildReport() {
     '## Steps to reproduce',
     ...(steps.length ? steps.map((e, i) => `${i + 1}. ${e.text}`) : isShot() ? [`1. Go to ${meta.startUrl || 'the page'}`, '2. _Describe what to do to see the problem._'] : ['1. _No steps captured_']),
     '',
+    // Just the capture itself (and the screenshot shown as an image).
     '## Attachments',
     ...imageLines(),
     `- ${isShot() ? 'Screenshot' : 'Recording'}: ${link}`,
-    ...(rec.fromRecordingInfo ? [`- From recording at ${fmt(rec.fromRecordingInfo.at)}: ${atTime(rec.fromRecordingInfo.shareUrl || rec.fromRecordingInfo.viewerUrl, rec.fromRecordingInfo.at)}`] : []),
-    ...evidence,
     '',
     '## Actual result',
     '_What happened._',
